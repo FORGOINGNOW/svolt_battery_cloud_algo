@@ -44,7 +44,7 @@ def sample(c, vin, start, count, step):
     return values.loc[stamps].to_numpy()
 
 
-def replay(c):
+def replay(c, observe=None):
     fleet = read(c, "SELECT * FROM dim_vehicle_battery ORDER BY vin")
     seg = read(
         c,
@@ -80,6 +80,8 @@ def replay(c):
     initial = a[:, 0, 32] / 100 + current[:, 0] / 360 / cap
     v = a[:, :, :24]
     temp = a[:, :, 24:32]
+    if observe is not None:
+        observe(v, current, initial, cap)
     cusum, r0 = drive_features(v, current, temp[:, 0].mean(1), initial, cap)
     delta = np.median(np.median(v, axis=2)[:, :, None] - v, axis=1) * 1000
     slope, leak, fixed, valid = rest_features(

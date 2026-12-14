@@ -50,7 +50,7 @@ def cohort(split, seed):
     )
 
 
-def simulate(split, seed):
+def simulate(split, seed, observe=None):
     meta, rng = cohort(split, seed)
     kind, j, on = (meta[k] for k in ("kind", "cell", "onset"))
     n = len(kind)
@@ -100,6 +100,8 @@ def simulate(split, seed):
         v[idx, :, j] += drift[:, None] * 0.012 * np.sin(np.arange(90) / 3)
         v += rng.normal(0, noise, v.shape)
         v = np.where(hard[:, None, None], np.round(v, 3), np.round(v, 4))
+        if observe is not None:
+            observe(v, i, start, cap)
         cusum, r0 = drive_features(v, i, temp, start, cap)
         delta = np.median(np.median(v, axis=2)[:, :, None] - v, axis=1) * 1000
         # A representative post-charge rest, six hours sampled every 3 minutes.
