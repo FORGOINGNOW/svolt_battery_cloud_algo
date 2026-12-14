@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>动力电池健康监测 · CELLTRACE</title>
+<link rel="stylesheet" href="/ui/style.css"><script src="/ui/vendor/vue.js"></script><script src="/ui/vendor/echarts.js"></script></head>
+<body><div id="app" v-cloak>
+<aside><div class="brand"><svg width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#49dfbc"/><path d="M5 21h8l5-11 5 20 4-9h8" stroke="#0b2535" stroke-width="3.5" fill="none" stroke-linejoin="round"/></svg><div>CELLTRACE<small>动力电池云端分析</small></div></div>
+<div class="caption">工作空间</div>
+<nav><button v-for="(name,k) in tabs" @click="go(k)" :class="{active:tab===k}"><svg viewBox="0 0 24 24"><path :d="icons[k]"/></svg>{{name}}<sup v-if="k===2">{{openCount}}</sup></button></nav>
+<div class="asidefoot"><span class="dot"></span> 本地工作台　v3.1<small>MySQL 8　/　127.0.0.1</small></div></aside>
+<main><header><span>电池管理　 /　 <b>{{tabs[tab]}}</b></span><div><a href="/docs" target="_blank">API 文档 ↗</a><button @click="refresh">{{busy?'读取中…':'↻　刷新'}}</button></div></header>
+<section><div class="page"><div><h1>{{tabs[tab]}}</h1><p>{{sub[tab]}}</p></div><span class="pill" :class="{red:error}"><span class="dot"></span>{{error?'连接异常':busy?'正在更新':tab===5?'NASA · 实验数据':tab===4?'实测与仿真分列':'合成车队 · 本地数据'}}</span></div>
+<div v-if="error" role="alert" class="error">{{error}}</div>
+<template v-if="fleet.length">
+<template v-if="tab===0">
+<div class="kpis"><article v-for="(item,k) in kpis"><label>{{item[0]}}</label><strong :class="{orange:k===2}">{{item[1]}} <small>{{item[2]}}</small></strong><p>{{item[3]}}</p></article></div>
+<div class="split"><article><h2>告警变化 <small>按日统计</small></h2><plot :opt="trend"></plot></article><article><h2>车辆最高风险等级</h2><plot :opt="donut"></plot></article></div>
+<article><div class="tools"><h2>车队明细 <small>{{filteredFleet.length}} 辆</small></h2><div><input v-model.trim="search" placeholder="搜索 VIN" aria-label="搜索车辆"><select v-model="risk" aria-label="风险"><option value="">全部风险</option><option v-for="(name,i) in levels" :value="String(i)">{{name}}</option></select></div></div>
+<div class="scroll"><table><thead><tr><th>车辆编号</th><th>最高风险</th><th>SOH</th><th>环境温度</th><th>最高评分</th><th>告警次数</th><th>首次预警</th><th></th></tr></thead>
+<tbody><tr v-for="r in filteredFleet" @click="diagnose(r.vin)"><td><b>{{r.vin}}</b></td><td><span :class="'badge l'+r.risk">{{levels[r.risk]}}</span></td><td>{{pct(r.soh)}}</td><td>{{fmt(r.ambient)}} °C</td><td>{{fmt(r.score,3)}}</td><td>{{r.alarms}}</td><td>{{date(r.first_alarm)}}</td><td><button class="link">诊断 →</button></td></tr></tbody></table></div></article>
+<article><h2>增量接入 <small>最近 50 辆</small></h2><p v-if="!streams.length">尚未接收在线报文。通过 API 提交后刷新此处。</p><p v-for="s in streams"><button class="link" @click="events(s.vin)">{{s.vin}} →</button>　{{new Date(s.last_ts*1000).toISOString()}}　{{levels[s.risk||0]}}</p><div v-if="online"><h3>{{online.vin}} · {{online.frames}} 帧 · {{online.scene}}</h3><p v-if="!online.events.length">暂未发生风险等级变更</p><p v-for="e in online.events">{{new Date(e.ts*1000).toISOString()}}　{{e.scene}}　{{levels[e.level_no]}}　{{e.cell_no?'#'+e.cell_no:'已恢复'}}</p></div></article>
+</template>
+<template v-if="tab===1">
+<article><div class="tools"><div><select v-model="vin" @change="diagnose(vin)" aria-label="选择车辆"><option v-for="r in fleet">{{r.vin}}</option></select><select v-if="car" v-model="segment" @change="loadSegment" aria-label="工况"><option v-for="s in car.segments" :value="s.segment_id">{{date(s.start_time)}} · {{scenes[s.scene_type]}}</option></select></div><b v-if="car">SOH {{pct(car.soh)}}　{{car.rated_capacity_ah}} Ah</b></div>
+<p v-if="car">{{car.warnings.at(-1)?.trigger_reason||'该车没有告警'}}　 ·　 每段等间隔抽样，热图展示末帧</p></article>
+<template v-if="frames.length"><article><h2>24 节单体电压 <small>V · 悬停查看各电芯</small></h2><plot :opt="cellPlot"></plot></article>
+<div class="split equal"><article><h2>单体电压 <small>mV</small></h2><div class="matrix"><div v-for="(v,i) in frames.at(-1).v" :style="cellColor(v)"><small>#{{i+1}}</small>{{Math.round(v*1000)}}</div></div></article>
+<article><h2>探针温度 <small>°C</small></h2><plot :opt="temps"></plot></article></div>
+<article><h2>SOC 与电流 <small>% / A</small></h2><plot :opt="current"></plot></article></template>
+<article v-if="car"><h2>告警时间线</h2><p v-for="w in car.warnings"><span :class="'badge l'+w.risk_level">{{levels[w.risk_level]}}</span>　{{date(w.warn_time)}}　{{w.trigger_reason}}</p><p v-if="!car.warnings.length">无告警</p></article></template>
+<template v-if="tab===2">
+<div class="split equal"><article><div class="tools"><h2>案例队列 · {{filteredCases.length}}</h2><select v-model="filter" aria-label="状态"><option value="">全部</option><option v-for="(v,k) in states" :value="k">{{v}}</option></select></div>
+<input v-model="find" placeholder="搜索车辆、漏检、误报或场景" aria-label="案例搜索">
+<div class="scroll tall"><button class="case" v-for="r in filteredCases" :class="{picked:chosen?.id===r.id}" @click="pick(r.id)"><b>{{r.vin}}</b><span>{{states[r.state]}}</span><small>{{r.scenario}}　·　{{r.outcome}}</small></button></div></article>
+<article v-if="chosen"><h2>{{chosen.vin}} <small>#{{chosen.id}}</small></h2><p>{{chosen.scenario}}　/　{{chosen.outcome}}　/　{{states[chosen.state]}}</p>
+<template v-if="chosen.evidence.trajectory"><p>真实电芯 {{chosen.evidence.truth||'—'}}　候选电芯 {{chosen.evidence.candidate}}　{{chosen.evidence.alarm?'首报':'峰值'}}第 {{chosen.evidence.day}} 天</p><plot :opt="trajectory" short></plot><h3>评分贡献 · 对数几率</h3><div class="factor" v-for="(v,k) in chosen.evidence.shap"><span>{{k}}</span><b>{{fmt(v,3)}}</b></div></template>
+<pre v-else>{{JSON.stringify(chosen.evidence,null,2)}}</pre>
+<h3>同类案例</h3><button class="link" v-for="a in chosen.similar" @click="pick(a.id)">#{{a.id}} {{a.outcome}}　</button>
+<h3>复核记录</h3><p v-for="a in chosen.history">{{a.reviewer}} · {{states[a.verdict]}} · {{date(a.created)}}<br>{{a.note}}</p>
+<form v-if="choices.length" @submit.prevent="review"><input v-model.trim="reviewer" required maxlength="48" placeholder="复核人"><select v-model="verdict" required><option disabled value="">处理结论</option><option v-for="k in choices" :value="k">{{states[k]}}</option></select><textarea maxlength="1000" v-model.trim="note" required placeholder="填写证据及处理意见"></textarea><button class="primary" :disabled="busy">保存复核</button></form>
+</article></div></template>
+<template v-if="tab===3"><article><h2>历史窗口回放</h2>
+<form @submit.prevent="run"><select v-model="version" @change="threshold=''" aria-label="版本"><option v-for="m in models.filter(m=>m.source_run)" :value="m.version_id">{{m.version_id}}</option></select>
+<select v-model="cohort" aria-label="车组"><option v-for="(name,key) in groups" :value="key">{{name}}</option></select>
+<input v-model="threshold" type="number" step="any" min="0.00000001" max="0.999999999999" :placeholder="'阈值 '+model?.params.threshold" aria-label="阈值"><button class="primary" :disabled="busy">运行回测</button></form>
+<p>留空采用冻结阈值。手动调整仅用于探索，结果单独记录，不更新模型。</p>
+<div class="kpis" v-if="metrics"><div v-for="k in ['recall','fpr','precision','localization']"><label>{{metricNames[k]}}</label><strong>{{pct(metrics[k])}}</strong></div></div>
+<p v-if="metrics">本组已复核 {{metrics.reviewed.length}} 辆，其中与复核结论一致 {{metrics.reviewed.filter(x=>x.agrees).length}} 辆。独立统计，不覆盖仿真标签。</p>
+<div v-if="metrics?.failures?.length" class="scroll"><p v-for="r in metrics.failures">{{r.vin}} · {{r.status}} · 第 {{r.day}} 天 · 候选 #{{r.candidate}}</p></div></article>
+<article><h2>冻结版本对比 · {{groups[cohort]}}</h2><plot :opt="benchmark"></plot></article>
+<article><h2>最近回测</h2><p v-if="!history.length">尚未执行自定义回测</p><p v-for="r in history">{{date(r.created)}}　{{r.version_id}}　{{groups[r.cohort]}}　阈值 {{r.cutoff}}　召回 {{pct(r.recall)}}　误报 {{pct(r.fpr)}}</p></article></template>
+<template v-if="tab===4 && life"><article><h2>NASA 电芯健康度 <small>实测 · 5 次放电滑动均值 / 2 Ah</small></h2><plot :opt="nasa"></plot>
+<select v-model="cell" aria-label="NASA 电芯"><option v-for="x in cells">{{x}}</option></select><span> 末次容量 {{fmt(lastCycle.capacity,3)}} Ah　累计 EFC {{fmt(lastCycle.efc)}}　80% 阈值首次到达第 {{research.cells[cell].eol_cycle}} 次</span>
+<plot :opt="nasaRul"></plot><p>趋势外推使用最近 30 次记录，样本不足或趋势非下降时留空。SOH 对齐使用其他三颗电芯作为参考。首次触达阈值后记为 0。</p></article>
+<article><div class="tools"><h2>五年健康变化 <small>独立仿真 · 1,825 天</small></h2><select v-model="lifeVin" @change="loadDaily" aria-label="仿真车辆"><option v-for="f in life.fleet">{{f.vin}}</option></select></div><p>累计吞吐量 {{fmt(lifeRow.throughput,0)}} Ah　EFC {{fmt(lifeRow.efc)}}　快充占比 {{pct(lifeRow.fast)}}　高温 {{fmt(lifeRow.hot,0)}} h　高 SOC {{fmt(lifeRow.high_soc,0)}} h　预计剩余 {{lifeRow.rul}} 天</p><plot :opt="dailyPlot"></plot></article>
+<article><h2>快充占比与期末 SOH <small>50 辆仿真车 · 非因果结论</small></h2><plot :opt="scatter"></plot></article></template>
+<template v-if="tab===5 && research">
+<article><h2>跨电芯容量预测 <small>NASA · 4 折留一</small></h2><p>每次使用 3 颗电芯拟合，在第 4 颗上滚动预测。输入 32 次历史放电，预测未来 10 次。误差越低越好。</p><plot :opt="paper"></plot></article>
+<article><h2>逐电芯结果 <small>容量 MAE 单位 Ah</small></h2>
+<div class="scroll"><table><thead><tr><th>电芯</th><th>窗口</th><th>保持不变</th><th>DLinear</th><th>LSTM</th><th>PatchTST</th><th>寿命外推 / 次</th><th>SOH 对齐 / 次</th></tr></thead><tbody><tr v-for="(v,k) in research.cells"><td>{{k}}</td><td>{{v.n_windows}}</td><td v-for="k in ['Persistence','DLinear','LSTM','PatchTST']">{{fmt(v.models[k].mae,4)}}</td><td>{{fmt(v.rul_mae)}}</td><td>{{fmt(v.aligned_rul_mae)}}</td></tr></tbody></table></div>
+<p>方法复现使用新的电池数据任务。寿命两列分别为 30 周期趋势外推、按训练电芯 SOH 匹配的剩余次数 MAE，使用相同预测起点。容量误差不能证明故障检出能力。</p>
+<a href="https://arxiv.org/abs/2205.13504" target="_blank" rel="noopener">DLinear 论文 ↗</a>　<a href="https://arxiv.org/abs/2211.14730" target="_blank" rel="noopener">PatchTST 论文 ↗</a>　<a href="https://www.nasa.gov/intelligent-systems-division/discovery-and-systems-health/pcoe/pcoe-data-set-repository/" target="_blank" rel="noopener">NASA 数据来源 ↗</a></article></template>
+</template></section></main></div><script src="/ui/app.js"></script></body></html>

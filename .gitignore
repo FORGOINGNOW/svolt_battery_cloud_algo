@@ -9,3 +9,9 @@ __pycache__/
 *.cnf
 *.pkl
 battery_cloud_warning.sql*
+data/
+frontend/node_modules/
+frontend/dist/
+*.pt
+*.tmp
+frontend/vendor/

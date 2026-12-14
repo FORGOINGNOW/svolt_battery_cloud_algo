@@ -1,5 +1,24 @@
-# 动力电池云端预警 · Battery Cloud Warning
+# CELLTRACE · 动力电池健康管理与预警工作台
 
+[运行与验收手册](PHM.md) · [实验指标](reports/phm/research.json) · [数据库设计](sql/phm.sql) · [V1.3.1 验证方法](VALIDATION.md)
+
+![车队监控与告警](reports/phm/dashboard.png)
+
+## V3.1 快速入口
+
+完成初始化后运行 `python server.py`，访问 [本机工作台](http://127.0.0.1:8310/) 和 [Swagger 接口文档](http://127.0.0.1:8310/docs)。首次从 GitHub 下载请按照 [PHM.md](PHM.md) 准备原始数据、浏览器资源和现有 MySQL 8.0 数据库。
+
+| 版本 | 功能 |
+|---|---|
+| V2.0 | 50 辆车五年仿真、636 次 NASA 实测放电、SOH 与剩余寿命估算 |
+| V2.1 | 复核状态、案例证据、历史审计、人工结论与版本回放对照 |
+| V2.2 | FastAPI、批量写入、断点恢复、迟到重算、告警升级与恢复 |
+| V3.0 | Vue 3 与 ECharts，车队、单车、案例、算法、寿命、研究六个页面 |
+| V3.1 | DLinear 与 PatchTST 方法迁移、LSTM 对照及四折留一测试 |
+
+NASA 数据只用于实验室电芯容量与寿命分析。工作台中的内短路和自放电案例为合成数据。在线检测是独立的窗口规则，不使用离线成绩作为性能保证。项目仅用于研究和工程验证。
+
+## 既有算法项目
 通过 50 辆合成车的七天时序数据，演示内短路、自放电和传感器漂移的区分、异常电芯定位、分车回测与告警归因。项目参考 L600 短刀 LFP 规格，所有车辆和故障均为模拟，与厂商无隶属关系。
 
 [离线 HTML 报告](reports/final_warning_report.html) · [算法与接口](ALGORITHM.md) · [建表脚本](sql/init_schema.sql) · [测试](tests/test_pipeline.py)
