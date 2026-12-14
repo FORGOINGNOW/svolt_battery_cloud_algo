@@ -1,4 +1,4 @@
-port: 13306
+port: 3306
 user: root
 voltage: [1.5, 4.5]
 temperature: [-40, 120]

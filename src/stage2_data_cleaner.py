@@ -82,7 +82,7 @@ def process(vin):
 
 def run(c):
     c.commit()
-    c.start_transaction(isolation_level="READ COMMITTED")
+    c.cursor().execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
     vins = read(
         c,
         "SELECT vin FROM dim_vehicle_battery WHERE vin NOT IN (SELECT DISTINCT vin FROM dwd_battery_telemetry_clean)",

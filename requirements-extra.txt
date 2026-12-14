@@ -1,7 +1,6 @@
 -r requirements.txt
 pyarrow
 sqlalchemy
-pymysql
 xgboost
 statsmodels
 seaborn

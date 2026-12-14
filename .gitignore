@@ -8,3 +8,4 @@ __pycache__/
 *.tsv
 *.cnf
 *.pkl
+battery_cloud_warning.sql*

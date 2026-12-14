@@ -19,34 +19,20 @@
 
 [第一版回测](reports/initial_evaluation.json) 仅检出 12 辆。整包 SOC 高于漏电电芯 SOC，二者可能处于开路电压曲线的不同区间。改为温度修正后按单体电压反查局部斜率，重新计算全车队特征后检出 13 辆。修正使用了这批车的回测反馈，最终成绩是同批样本的开发验证结果。样本小、工况规律且故障模式由程序设定，不能外推至真实车辆或据此作安全决策。
 
-首次串行仿真和入库含校验用时 217.93 秒。改为双进程和较大的 InnoDB 日志后，独立临时库全量复测用时 138.50 秒，仍超过 120 秒目标。采用 LOAD DATA LOCAL INFILE 批量写入。复测与部分特征计算同时运行，硬件和磁盘负载会影响结果。
+## 使用现有 MySQL
 
-## Windows 本地运行
+项目直接连接本机 MySQL 8.0+，默认地址为 127.0.0.1，端口为 3306。数据库名为 battery_cloud_warning。无需启动其他实例或修改 MySQL 全局配置。使用 PyMySQL 批量写入，兼容关闭 LOCAL INFILE 的环境。
 
-建议 Python 3.12、PowerShell 7、MySQL 8.0，安装微软雅黑或思源黑体，预留至少 10 GB。当前机器已完成初始化。下载仓库后，先在项目根目录建立环境。
-
-```powershell
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-```
-
-如需独立 MySQL 实例，将下面的 Bin 参数替换为本机 MySQL 的 bin 目录。已有独立实例正在运行时跳过启动命令。
+在已具备项目依赖的 Python 环境中运行下列命令。完整算法依赖见 requirements.txt，查询已入库的结果只需 PyMySQL、pandas 和 PyYAML。默认账号见 config/db_config.yaml，可用 BATTERY_USER 覆盖。密码在终端隐藏输入，非交互任务从进程环境变量 BATTERY_PASSWORD 读取。不要将密码写入仓库。
 
 ```powershell
-.\local_mysql.ps1 -Bin "C:\Program Files\MySQL\MySQL Server 8.0\bin"
-.venv\Scripts\python main_pipeline.py
-.venv\Scripts\python -m unittest discover -s tests
-.venv\Scripts\python warning_query.py --vin SVOLT_L600_044 --minimum 1
+python main_pipeline.py
+python -m unittest discover -s tests
+python warning_query.py --vin SVOLT_L600_044 --minimum 1
 Start-Process .\reports\final_warning_report.html
 ```
 
-独立实例仅监听 127.0.0.1 的 13306 端口。数据在项目 .local/mysql 下，使用用户目录中的 NTFS 目录联接兼容中文路径。配置和随机口令保留在当前用户 LocalAppData 下的 BatteryCloudAlgo 目录，请勿提交或分享。实例不注册为系统服务。拔出移动盘或移动项目前请先在项目目录关闭独立实例。
-
-```powershell
-.venv\Scripts\python -c "from src.db import connect; c=connect(); c.cursor().execute('SHUTDOWN')"
-```
-
-如果使用自行管理的本机 MySQL，请调整 config/db_config.yaml 的端口和用户，并通过 BATTERY_PASSWORD 环境变量提供密码。需允许本地文件批量加载，使用专用的 battery_cloud_warning 库，避免与其他项目共用同名表。requirements-extra.txt 列出扩展分析依赖，基础流程无需安装。
+首次初始化需要在本机创建专用库和表的权限，建议仅为项目库授权。已完成的阶段自动跳过。只读查询无需建表权限。全量数据占用数 GB，实际生成速度受磁盘与数据库配置影响。
 
 ## 工程入口
 
