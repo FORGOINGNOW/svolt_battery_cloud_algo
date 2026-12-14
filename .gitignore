@@ -1,0 +1,10 @@
+.venv/
+.local/
+__pycache__/
+*.pyc
+.env*
+.pytest_cache/
+*.log
+*.tsv
+*.cnf
+*.pkl

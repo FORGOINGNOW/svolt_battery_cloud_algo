@@ -1,0 +1,87 @@
+{
+  "f1": 0.96,
+  "fpr": 0.0,
+  "lead": 95.26944444444445,
+  "folds": [
+    {
+      "test": [
+        "SVOLT_L600_001",
+        "SVOLT_L600_004",
+        "SVOLT_L600_006",
+        "SVOLT_L600_007",
+        "SVOLT_L600_008",
+        "SVOLT_L600_009",
+        "SVOLT_L600_014",
+        "SVOLT_L600_015",
+        "SVOLT_L600_017",
+        "SVOLT_L600_018",
+        "SVOLT_L600_019",
+        "SVOLT_L600_022",
+        "SVOLT_L600_023",
+        "SVOLT_L600_028",
+        "SVOLT_L600_029",
+        "SVOLT_L600_031",
+        "SVOLT_L600_033",
+        "SVOLT_L600_034",
+        "SVOLT_L600_036",
+        "SVOLT_L600_040",
+        "SVOLT_L600_042",
+        "SVOLT_L600_043",
+        "SVOLT_L600_047",
+        "SVOLT_L600_048",
+        "SVOLT_L600_049"
+      ],
+      "params": {
+        "k": 3.0,
+        "leaves": 3,
+        "window": 2,
+        "threshold": 0.65
+      },
+      "baseline": 0.5
+    },
+    {
+      "test": [
+        "SVOLT_L600_002",
+        "SVOLT_L600_003",
+        "SVOLT_L600_005",
+        "SVOLT_L600_010",
+        "SVOLT_L600_011",
+        "SVOLT_L600_012",
+        "SVOLT_L600_013",
+        "SVOLT_L600_016",
+        "SVOLT_L600_020",
+        "SVOLT_L600_021",
+        "SVOLT_L600_024",
+        "SVOLT_L600_025",
+        "SVOLT_L600_026",
+        "SVOLT_L600_027",
+        "SVOLT_L600_030",
+        "SVOLT_L600_032",
+        "SVOLT_L600_035",
+        "SVOLT_L600_037",
+        "SVOLT_L600_038",
+        "SVOLT_L600_039",
+        "SVOLT_L600_041",
+        "SVOLT_L600_044",
+        "SVOLT_L600_045",
+        "SVOLT_L600_046",
+        "SVOLT_L600_050"
+      ],
+      "params": {
+        "k": 3.0,
+        "leaves": 3,
+        "window": 2,
+        "threshold": 0.65
+      },
+      "baseline": 0.5
+    }
+  ],
+  "passed": false,
+  "recall": 0.9230769230769232,
+  "seconds": 1.72,
+  "utility": 0.9375,
+  "detected": 12,
+  "precision": 1.0,
+  "false_alarms": 0,
+  "localization": 1.0
+}

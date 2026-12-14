@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>电池健康观测站 · 7 日仿真回测</title>
+<style>
+*{box-sizing:border-box}body{background:#eef3f5;color:#16334c;font:16px/1.65 "Microsoft YaHei",sans-serif;margin:0}main{max-width:1200px;margin:auto;padding:3vw}
+header,article{border-radius:16px;padding:3vw;margin-bottom:20px;background:white}header{background:#112e44;color:#fff}
+small{color:#6dd9be;letter-spacing:.16em}h1{font-size:clamp(26px,4vw,46px);margin:12px 0}h2{font-size:22px;margin:0 0 12px}
+p{margin:9px 0}header p{color:#d0dfe6}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:16px;margin-top:30px}
+b{display:block;font-size:30px;color:#74e1cb;font-variant-numeric:tabular-nums}img{width:100%;display:block}
+section{overflow:auto;max-height:520px}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
+th,td{text-align:left;padding:11px;border-bottom:1px solid #e2ebee}th{position:sticky;top:0;background:#edf4f6}em{color:#c64a32;font-style:normal}
+input,select{font:inherit;border:1px solid #ccd9df;padding:7px;border-radius:6px;margin:6px 0 16px;max-width:100%}
+footer{color:#526e7c;font-size:14px} @media print{article{break-inside:avoid}section{max-height:none}header{print-color-adjust:exact}}
+</style>
+<main>
+<header><small>BATTERY HEALTH LAB　/　LFP · 24S</small>
+<h1>动力电池云端预警回测</h1>
+<p>2026.01.01 — 01.07 · 50 辆模拟车辆 · {{ "{:,}".format(stats[0].frames|int) }} 帧 · 10 秒采样</p>
+<div class="metrics">{% for label,key in [('故障检出率','recall'),('对照组误报率','fpr'),('电芯定位准确率','localization')] %}
+<div>{{label}}<b>{{"%.1f%%"|format(100*m[key])}}</b></div>{% endfor %}
+<div>平均提前量<b>{{"%.1f"|format(m.lead or 0)}} h</b></div></div>
+</header>
+<article><h2>01　车队概览</h2>
+<p>13 辆故障车中检出 {{m.detected}} 辆，37 辆对照车中误报 {{m.false_alarms}} 辆。三项仿真验收指标{{'均达标' if m.passed else '未全部达标'}}。曲线以每车最高融合分为依据，完全重合时仅显示上层线条。</p>
+<img alt="风险及回测" src="data:image/png;base64,{{images[0]}}">
+<section><table><tr><th>策略</th><th>精确率</th><th>召回率</th><th>误报率</th><th>定位准确率</th><th>F1</th></tr>
+{% for name,row in [('基线',m.before),('网格寻优',m)] %}<tr><td>{{name}}</td>{% for k in ['precision','recall','fpr','localization','f1'] %}<td>{{"%.2f%%"|format(row[k]*100)}}</td>{% endfor %}</tr>{% endfor %}</table></section>
+<p>按车辆分层两折交叉验证，每折仅用训练车辆进行内部寻优。定位按首次告警核算，误报也计入分母。提前量相对于注入后演化进度 90% 的仿真时刻。</p>
+</article>
+{% for title,v,desc in [('内短路',isc,'观察行车时故障电芯与模组中位数的偏离，以及内阻、温度随故障演化的变化。'),('异常自放电',sd,'静置满 30 分钟后，以各电芯自身电压为基线。红色表示注入故障的电芯。'),('传感器漂移',drift,'对比动态与静置压差。幅度较大的波动仍可处于合法电压范围，检测器还需检查内阻离群或持续静置压降。')] %}
+<article><h2>0{{loop.index+1}}　{{title}} · {{v.vin}}</h2><p>{{desc}} 该车最高风险等级为 {{v.risk}}。</p><img alt="{{title}}" src="data:image/png;base64,{{images[loop.index]}}"></article>
+{% endfor %}
+<article><h2>05　车辆案例库</h2>
+<input id="q" placeholder="搜索车号或故障类型" aria-label="搜索车辆">
+<select id="risk" aria-label="风险筛选"><option value="">全部车辆</option><option value="1">已预警</option><option value="0">未预警</option></select>
+<section><table><thead><tr><th>车号</th><th>注入真值</th><th>最高等级</th><th>真实 / 首报电芯</th><th>首次告警</th><th>归因</th></tr></thead><tbody id="cars">
+{% for v in rows %}<tr data-risk="{{1 if v.risk else 0}}"><td>{{v.vin}}</td><td>{{v.fault_type}}</td><td>{% if v.risk %}<em>{{v.risk}}</em>{% else %}0{% endif %}</td><td>{{v.fault_cell_id or '—'}} / {{v.suspect_cell_id|int or '—'}}</td><td>{{v.warn_time if v.risk else '—'}}</td><td>{{v.trigger_reason}}</td></tr>{% endfor %}
+</tbody></table></section></article>
+<footer>本报告仅用于合成数据算法验证。电芯参数、故障恶化时间与风险等级是仿真假设。样本量有限，结果不能用于实车安全决策。</footer>
+</main>
+<script>
+const q=document.querySelector('#q'),risk=document.querySelector('#risk');
+function filterRows(){for(const row of document.querySelectorAll('#cars tr')) row.hidden=!row.textContent.toLowerCase().includes(q.value.trim().toLowerCase()) || (risk.value!=='' && row.dataset.risk!==risk.value)}
+q.oninput=risk.onchange=filterRows
+</script></html>

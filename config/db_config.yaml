@@ -1,0 +1,7 @@
+port: 13306
+user: root
+voltage: [1.5, 4.5]
+temperature: [-40, 120]
+max_current: 600
+capacity: 133
+seed: 20261214
