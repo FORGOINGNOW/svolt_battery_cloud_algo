@@ -14,6 +14,7 @@ FEATURES = [
     "双指数压降",
     "漏电下界",
     "局部温升",
+    "跨日压差增长",
 ]
 KINDS = [
     "NORMAL",
@@ -40,7 +41,7 @@ def cohort(split, seed):
     rng.shuffle(labels)
     return (
         dict(
-            vin=np.array([f"{split.upper()}-{k+1:04}" for k in range(n)]),
+            vin=np.array([f"{split.upper()}-{seed}-{k+1:04}" for k in range(n)]),
             kind=labels,
             cell=rng.integers(CELLS, size=n),
             onset=rng.integers(1, 3, size=n),
@@ -52,28 +53,30 @@ def cohort(split, seed):
 def simulate(split, seed):
     meta, rng = cohort(split, seed)
     kind, j, on = (meta[k] for k in ("kind", "cell", "onset"))
-    hard = split == "challenge"
     n = len(kind)
     idx = np.arange(n)
+    # Expose fitting and threshold selection to both measurement regimes.
+    hard = np.full(n, split == "challenge")
+    if split in ("train", "validation"):
+        hard = rng.random(n) < 0.35
     cells = np.arange(CELLS)[None, :] == j[:, None]
     cap = 133 * rng.uniform(0.82, 1, n)
     ambient = rng.uniform(5, 36, n)
-    ambient[kind == 4] = rng.uniform(-20 if hard else -10, 0, (kind == 4).sum())
+    ambient[kind == 4] = rng.uniform(np.where(hard[kind == 4], -20, -10), 0)
     rbase = rng.normal(0.44, 0.023, (n, CELLS)) + cells * (kind == 3)[:, None] * 0.16
     bias = rng.normal(0, 0.0008, (n, CELLS))
     # Correlated capacity dispersion grows with accumulated equivalent throughput.
     spread = rng.normal(0, 0.00035, (n, CELLS))
     leaked = np.zeros((n, CELLS))
     result, eligible = [], []
-    noise = 0.00085 if hard else 0.00035
+    noise = np.where(hard, 0.00085, 0.00035)[:, None, None]
     for day in range(DAYS):
         progress = np.clip((day - on + 1) / 3, 0, 1)
         amp = (
             np.select([kind == 5, kind == 6, kind == 7], [0.04, 0.28, 0.16], 0.0)
             * progress
         )
-        if hard:
-            amp *= 0.60
+        amp *= np.where(hard, 0.60, 1.0)
         current_leak = amp[:, None] * cells
         temp = ambient + 4 * np.sin(day * 1.4) + rng.normal(0, 1, n)
         start = rng.uniform(0.93, 0.97, n)
@@ -96,7 +99,7 @@ def simulate(split, seed):
         drift = (kind == 2) | (hard & (idx % 7 == 0))
         v[idx, :, j] += drift[:, None] * 0.012 * np.sin(np.arange(90) / 3)
         v += rng.normal(0, noise, v.shape)
-        v = np.round(v, 3 if hard else 4)
+        v = np.where(hard[:, None, None], np.round(v, 3), np.round(v, 4))
         cusum, r0 = drive_features(v, i, temp, start, cap)
         delta = np.median(np.median(v, axis=2)[:, :, None] - v, axis=1) * 1000
         # A representative post-charge rest, six hours sampled every 3 minutes.
@@ -104,8 +107,7 @@ def simulate(split, seed):
         h3 = h[None, :, None]
         t = temp[:, None] + rng.uniform(-6, 6, n)[:, None] * np.sin(h / 4)
         soc = rng.uniform(0.94, 0.98, n)
-        if hard:
-            soc[::3] = 0.68
+        soc[hard & (idx % 3 == 0)] = 0.68
         bal = cells & ((kind == 1) | (hard & (idx % 11 == 0)))[:, None]
         lost = current_leak[:, None, :] * h3 / cap[:, None, None]
         rest_soc = (soc[:, None] + bias + day * spread - leaked)[:, None, :] - lost
@@ -113,12 +115,14 @@ def simulate(split, seed):
         u = voltage(rest_soc, t[:, :, None])
         for tau, amplitude in [(0.1, 0.009), (0.65, 0.003)]:
             actual = tau * rng.uniform(
-                0.7 if hard else 0.9, 1.35 if hard else 1.1, (n, 1, CELLS)
+                np.where(hard, 0.7, 0.9)[:, None, None],
+                np.where(hard, 1.35, 1.1)[:, None, None],
+                (n, 1, CELLS),
             )
             u += rng.uniform(0.5, 1.5, (n, 1, CELLS)) * amplitude * np.exp(-h3 / actual)
         u[idx, :, j] += drift[:, None] * rng.uniform(-0.00035, 0.00035, n)[:, None] * h
         u += rng.normal(0, noise, u.shape)
-        u = np.round(u, 3 if hard else 4)
+        u = np.where(hard[:, None, None], np.round(u, 3), np.round(u, 4))
         slope, leak, fixed, valid = rest_features(u, t, h, cap, bal)
         # Heat is measured per probe (three cells), not as a cell-level truth channel.
         heat = rng.normal(0, 0.12, (n, 8))
@@ -139,4 +143,9 @@ def simulate(split, seed):
         result.append(features)
         eligible.append(valid)
         leaked += current_leak * (np.where(kind == 7, 6, 24) / cap)[:, None]
-    return meta, np.stack(result, axis=1), np.stack(eligible, axis=1)
+    return meta, with_history(np.stack(result, axis=1)), np.stack(eligible, axis=1)
+
+
+def with_history(x):
+    # Difference from the first observed drive. Never use a future day.
+    return np.concatenate([x, x[..., :1] - x[:, :1, :, :1]], axis=-1)

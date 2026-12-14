@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pandas as pd
 from ..db import read
-from .simulation import KINDS
+from .simulation import KINDS, with_history
 from .physics import drive_features, rest_features
 
 
@@ -116,4 +116,4 @@ def replay(c):
             ]
         ),
     )
-    return meta, x.reshape(-1, 7, 24, 7), valid.reshape(-1, 7, 24)
+    return meta, with_history(x.reshape(-1, 7, 24, 7)), valid.reshape(-1, 7, 24)

@@ -5,18 +5,18 @@
 </style></head>
 <body><header><div><small>BATTERY LAB　/　VALIDATION 1.3</small><h1>预警算法验证与案例复盘</h1>
 <p>500 辆训练 · 150 辆调参 · 200 辆独立测试 · 150 辆挑战测试</p><p>合成数据实验。模型冻结后才生成测试集，历史回放单独统计。</p></div></header>
-<main><nav id="tabs"></nav><p id="intro"></p><div class="grid" id="stats"></div>
-<article><h2>01　特征消融与单项对照</h2><div class="scroll" id="compare"></div><p class="note">每行独立训练，按验证集 F₂ − 误报率选阈值。AP 按每车峰值排序，召回与定位按首报计算。定位分母包含误报。P90 延迟仅统计有效命中，从注入日算起。</p></article>
+<main><nav id="tabs"></nav><p id="intro"></p><div class="grid" id="stats"></div><p id="quality"></p>
+<article><h2>01　特征消融与单项对照</h2><div class="scroll" id="compare"></div><p class="note">首轮冻结模型原样复用，其余各行独立训练，按验证集 F₂ − 误报率选阈值。AP 按每车峰值排序，召回与定位按首报计算。定位分母包含误报。P90 延迟仅统计有效命中，从注入日算起。</p></article>
 <article><h2>02　分场景表现</h2><div class="scroll" id="scenarios"></div><p id="extra" class="note"></p></article>
 <article><h2>03　查看首报与漏检证据</h2><input id="search" placeholder="按车号、场景筛选" aria-label="搜索"><select id="filter" aria-label="案例状态"><option value="">全部状态</option><option>漏检</option><option>误报</option><option>注入前首报</option><option>定位错误</option><option>正确定位</option><option>未报警对照</option></select>
 <div class="pair"><div class="scroll" id="rows"></div><div id="detail"></div></div>
-<p class="note">无告警车辆展示峰值日及候选电芯。SHAP 是标准化并截断后逻辑回归的对数几率贡献，正值推高评分，负值压低评分。平台区或均衡中的漏电估计不可用，模型按零证据处理。</p></article>
+<p class="note">无告警车辆展示峰值日及候选电芯。SHAP 是标准化并截断后逻辑回归的对数几率贡献，正值推高评分，负值压低评分。平台区或均衡中的漏电估计不可用，标准化前以 0 填充。电压单位 mV，内阻 mΩ，压降 mV/h，漏电 mA，温升 °C。</p></article>
 <footer id="foot"></footer></main>
 <script id="data" type="application/json">__RESULTS__</script>
 <script>
 const data=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id);
 const labels={test:'独立测试',challenge:'挑战测试',legacy:'历史回放',validation:'调参验证'};
-const notes={test:'同分布的新车辆，故障占 20%。区间为 Wilson 95% 置信区间。',challenge:'低温、较大噪声、弱故障、平台区和叠加干扰共同出现。',legacy:'原有 50 辆模拟车，每天回放 15 分钟行车和 6 小时静置。未使用原告警参与拟合。',validation:'此组用于选择阈值，不作为最终测试成绩。'};
+const notes={test:'常规工况的新车辆，故障占 20%。区间为 Wilson 95% 置信区间。',challenge:'低温、较大噪声、弱故障、平台区和叠加干扰共同出现。',legacy:'原有 50 辆模拟车，每天回放 15 分钟行车和 6 小时静置。未使用原告警参与拟合。',validation:'此组用于选择阈值，不作为最终测试成绩。'};
 const kinds={NORMAL:'健康',DRIFT:'传感器漂移',AGING:'老化',COLD:'低温',BALANCE:'均衡',ISC_MILD:'微内短路',ISC_SEVERE:'严重内短路',SELF_DISCHARGE:'自放电'};
 const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const pct=v=>(100*v).toFixed(1)+'%',ci=a=>a.map(pct).join(' – '),num=v=>v==null?'不可用':v.toFixed(3);
@@ -29,7 +29,10 @@ function show(split){
  $('intro').textContent=notes[split];
  const results=data.metrics[split],m=results['融合'];all=data.cases[split];
  $('stats').innerHTML=[['融合召回率',pct(m.recall),m.detected+' / '+m.positives+' · '+ci(m.recall_ci)],['对照误报率',pct(m.fpr),m.false_alarms+' / '+(m.vehicles-m.positives)+' · '+ci(m.fpr_ci)],['首报定位准确率',pct(m.localization),m.located+' 辆定位正确'],['每千车日告警',m.per_1000_days.toFixed(1),'重复告警 '+m.repeat+' 次']].map(a=>'<div class="box">'+a[0]+'<b>'+a[1]+'</b><span>'+a[2]+'</span></div>').join('');
- $('compare').innerHTML=table(['特征组','阈值','召回率','误报率','精确率','定位','F₂','AP','P90 天'],Object.entries(results).map(([k,v])=>tr([k,v.threshold.toFixed(6),bar(v.recall),pct(v.fpr),pct(v.precision),pct(v.localization),num(v.f2),num(v.ap),v.p90_days??'—'],k==='融合'?'class="picked"':'')));
+ const missed=[m.recall<.95?'召回率低于 95%':'',m.fpr>.02?'误报率高于 2%':'',m.localization<.98?'定位准确率低于 98%':''].filter(Boolean);
+ const prev=results['首轮冻结模型'];
+ $('quality').innerHTML=(missed.length?'<em>未达标 · '+missed.join('，')+'</em>':'三项点估计达标，置信区间仍有不确定性。')+'　同组回放的检出数从 '+prev.detected+' 变为 '+m.detected+'，误报数从 '+prev.false_alarms+' 变为 '+m.false_alarms+'。';
+ $('compare').innerHTML=table(['特征组','阈值','召回率','误报率','精确率','定位','F₂','AP','P90 天'],Object.entries(results).map(([k,v])=>tr([k,v.threshold.toPrecision(10),bar(v.recall),pct(v.fpr),pct(v.precision),pct(v.localization),num(v.f2),num(v.ap),v.p90_days??'—'],k==='融合'?'class="picked"':'')));
  $('scenarios').innerHTML=table(['场景','车辆','检出','漏检','误报','注入前首报','定位错误'],Object.entries(kinds).map(([k,name])=>{
  const r=all.filter(x=>x.kind===k),count=s=>r.filter(x=>x.status===s).length;
  return r.length?tr([name,r.length,count('正确定位')+count('定位错误'),count('漏检'),count('误报'),count('注入前首报'),count('定位错误')]):''}));
@@ -39,7 +42,7 @@ function show(split){
 function list(){
  const q=$('search').value.toLowerCase();
  visible=all.filter(x=>(!$('filter').value||x.status===$('filter').value)&&(x.vin+x.kind+kinds[x.kind]).toLowerCase().includes(q)).sort((a,b)=>['正确定位','未报警对照'].includes(a.status)-['正确定位','未报警对照'].includes(b.status));
- $('rows').innerHTML=table(['车辆','场景','结论','评分'],visible.map((r,i)=>tr([esc(r.vin),kinds[r.kind],r.status,num(r.score)],'data-i="'+i+'" onclick="detail('+i+')"')));
+ $('rows').innerHTML=table(['车辆','场景','结论','评分'],visible.map((r,i)=>tr([esc(r.vin),kinds[r.kind],r.status,r.score.toPrecision(10)],'data-i="'+i+'" onclick="detail('+i+')"')));
  $('rows').scrollTop=0;detail(0);
 }
 function detail(i){

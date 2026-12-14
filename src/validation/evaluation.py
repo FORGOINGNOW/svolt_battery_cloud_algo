@@ -11,8 +11,8 @@ VARIANTS = {
     "固定窗口": [3],
     "极化补偿": [4, 5],
     "去除动态特征": [4, 5, 6],
-    "去除静置特征": [0, 1, 2, 6],
-    "融合": [0, 1, 2, 4, 5, 6],
+    "去除静置特征": [0, 1, 2, 6, 7],
+    "融合": [0, 1, 2, 4, 5, 6, 7],
 }
 
 
@@ -32,7 +32,7 @@ def fit(meta, x, cols):
     weights = np.where(y == 1, 0.5 / y.sum(), 0.5 / (len(y) - y.sum()))
     beta = np.zeros(z.shape[1])
     penalty = np.diag([0] + [0.002] * len(cols))
-    # Regularised logistic regression via damped Newton updates.
+    # Regularised logistic regression via Newton updates.
     for _ in range(30):
         p = sigmoid(z @ beta)
         grad = z.T @ (weights * (p - y)) + penalty @ beta
@@ -129,12 +129,22 @@ def evaluate(meta, score, threshold, detail=False):
 
 
 def select(meta, score):
-    # Grid fixed before test generation. Break ties in favour of low FPR.
+    # Optimize validation event metrics. Use a logit midpoint between
+    # adjacent crossing scores instead of thresholding at a positive's peak.
+    peaks = np.unique(score.max(axis=2))
+    z = np.log(np.clip(peaks, 1e-15, 1) / np.clip(1 - peaks, 1e-15, 1))
+    grid = sigmoid((z[1:] + z[:-1]) / 2)
     choices = []
-    for threshold in np.unique(np.r_[np.arange(0.05, 1, 0.01), score.max(axis=(1, 2))]):
+    for threshold in np.unique(np.r_[0.5, grid]):
         s = evaluate(meta, score, threshold)
         choices.append(
-            (s["f2"] - s["fpr"], -s["fpr"], s["localization"], float(threshold))
+            (
+                s["f2"] - s["fpr"],
+                -s["fpr"],
+                s["localization"],
+                -abs(float(threshold) - 0.5),
+                float(threshold),
+            )
         )
     return max(choices)[-1]
 

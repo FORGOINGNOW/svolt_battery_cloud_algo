@@ -19,7 +19,12 @@ def experiment(seed, legacy=None):
     data = {k: simulate(k, seed) for k in ["train", "validation"]}
     train, x, _ = data["train"]
     val, z, _ = data["validation"]
-    models = {}
+    reference = json.loads((ROOT / "config/frozen_reference.json").read_text("utf8"))
+    if seed == reference["seed"]:
+        raise ValueError(
+            "Reserved reference seed. Use a fresh seed for paired comparisons."
+        )
+    models = {"首轮冻结模型": reference["model"]}
     for name, cols in VARIANTS.items():
         model = fit(train, x, cols)
         model["threshold"] = select(val, predict(model, z)[0])
@@ -35,7 +40,7 @@ def experiment(seed, legacy=None):
     result = dict(
         run_id=uuid.uuid4().hex,
         seed=seed,
-        protocol="window-v1.3",
+        protocol="window-v1.3.1",
         sizes=SIZES,
         features=FEATURES,
         models=models,
@@ -128,7 +133,7 @@ def report(result, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--seed", type=int, default=20261214)
+    parser.add_argument("--seed", type=int, default=20261215)
     parser.add_argument(
         "--offline", action="store_true", help="Skip MySQL and legacy replay"
     )

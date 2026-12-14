@@ -6,7 +6,28 @@
 
 ![仿真车队回测](reports/charts/fleet.png)
 
-## 本次运行
+## 新版验证实验 · 1.3.1
+
+[下载交互报告](reports/validation/index.html) · [实验设计与复现](VALIDATION.md) · [模型与案例 JSON](reports/validation/results.json)
+
+新增 1,000 辆合成车，分别用于训练、调参、独立测试和挑战测试。另对原有 50 辆车进行历史回放，保留原有七张表和旧模型结果。
+
+| 同一批新车 | 首轮冻结模型 | 新版融合 | 新版对照误报 |
+|---|---:|---:|---:|
+| 常规测试检出 | 38/40 | 40/40 | 0/160 |
+| 高干扰挑战检出 | 10/30 | 21/30 | 1/120 |
+
+挑战组仍漏检 6 辆微内短路车和 3 辆自放电车。报告可按车号、场景和告警结果筛选，查看逐日评分和特征贡献。仅用于仿真验证。
+
+```powershell
+python validate.py --offline
+python validate.py
+python -m unittest discover -s tests -p test_validation.py -v
+```
+
+离线命令只依赖 NumPy。第二条命令连接原有 MySQL 3306，读取旧版窗口并追加独立实验记录。完整运行说明见 [VALIDATION.md](VALIDATION.md)。
+
+## 旧版七阶段仿真 · 50 辆车
 
 原始 3,027,250 帧，脏帧占 2.994%。清洗后保留 3,021,184 帧，生成 350 个行车、200 个快充、150 个慢充、350 个充电末端和 350 个长时静置片段。每个片段对应一条特征和一条评分记录。
 
