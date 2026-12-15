@@ -19,7 +19,7 @@ function axes(x,series,unit='',right='',legend=true){
 const tabs=['车队总览','单车诊断','案例中心','算法实验','生命周期','论文复现'];
 const icons=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M2 12h5l3-8 4 16 3-8h5','M3 6h7l2 2h9v12H3z M7 12h10M7 16h6','M8 3h8M10 3v6l-6 10q-1 2 2 2h12q3 0 2-2L14 9V3M8 14h8','M4 6a10 10 0 1 1-1 10 M4 2v5h5M12 7v5l4 2','M4 3h12l4 4v14H4z M8 11h8M8 15h8M8 7h3'];
 const sub=['原始 50 辆车 · 2026 年 1 月 1 日至 7 日 · 按车辆最高风险汇总','按工况回放清洗后的电压、温度和运行信号','查看证据并记录复核意见，保留每次状态变更','对同一批历史特征重新评分，比较版本与阈值','实测电芯与模拟车队分别分析，寿命单位不可混用','DLinear、PatchTST 方法迁移与 LSTM 对照实验'];
-const levels=['正常','关注','严重','高危'],groups={validation:'调参验证',test:'常规测试',challenge:'挑战测试',legacy:'历史回放'};
+const levels=['正常','关注','严重','高危'],groups={validation:'调参验证',test:'常规测试',challenge:'挑战测试',legacy:'历史回放',verification:'独立验证',blind:'高干扰留出测试'};
 const states={OPEN:'待复核',WATCH:'观察中',CONFIRMED:'已确认',FALSE_ALARM:'误报',MISSED:'漏检',CLOSED:'已关闭',SUPERSEDED:'重算失效'};
 const scenes={DRIVING:'行车',FAST_CHARGE:'快充',SLOW_CHARGE:'慢充',STATIC_REST:'静置',CHARGE_END:'充电末端'};
 const metricNames={recall:'召回率',precision:'精确率',fpr:'误报率',localization:'定位准确率'};
@@ -28,13 +28,13 @@ const online=ref(null);async function events(v){await task(async()=>online.value
 const tab=ref(0),busy=ref(false),error=ref(''),fleet=ref([]),days=ref([]),streams=ref([]),search=ref(''),risk=ref('');
 const vin=ref(''),car=ref(null),segment=ref(null),frames=shallowRef([]);
 const cases=ref([]),filter=ref(''),find=ref(''),chosen=ref(null),reviewer=ref(''),note=ref(''),verdict=ref('');
-const models=ref([]),version=ref('1.3.1'),threshold=ref(''),cohort=ref('challenge'),metrics=ref(null),history=ref([]);
+const models=ref([]),version=ref('3.2'),threshold=ref(''),cohort=ref('challenge'),metrics=ref(null),history=ref([]);
 const life=shallowRef(null),lifeVin=ref(''),cell=ref('B0005'),daily=ref([]);
 async function task(fn){busy.value=true;error.value='';try{await fn()}catch(e){error.value=e.message}finally{busy.value=false}}
 async function loadCases(){cases.value=await api('cases')}
 async function refresh(){await task(async()=>{
  const [o,m,l,h]=await Promise.all(['overview','models/version','life','backtests'].map(x=>api(x)));
- fleet.value=o.fleet;days.value=o.days;streams.value=o.stream;models.value=m;life.value=l;history.value=h;
+ fleet.value=o.fleet;days.value=o.days;streams.value=o.stream;models.value=m;if(!m.some(x=>x.version_id===version.value))version.value='1.3.1';life.value=l;history.value=h;
  if(!vin.value)vin.value=o.fleet[0].vin;if(!lifeVin.value)lifeVin.value=l.fleet[0].vin;
  await loadCases();await go(tab.value)
 })}
@@ -62,9 +62,11 @@ const choices=computed(()=>({OPEN:['WATCH','CONFIRMED','FALSE_ALARM','MISSED'],W
 async function review(){const r=chosen.value;await task(async()=>{const updated=await api('cases/'+r.id+'/review',{revision:r.revision,reviewer:reviewer.value,verdict:verdict.value,note:note.value});if(chosen.value.id===r.id){chosen.value=updated;note.value=verdict.value=''}await loadCases()})}
 const trajectory=computed(()=>{const a=chosen.value.evidence.trajectory;return axes(a.map((_,i)=>'D'+(i+1)),[['最高分',a]],'','',false)});
 const model=computed(()=>models.value.find(m=>m.version_id===version.value));
+const availableGroups=computed(()=>Object.fromEntries(Object.entries(groups).filter(([k])=>model.value?.metrics[k])));
+watch(version,()=>{if(!availableGroups.value[cohort.value])cohort.value='challenge'});
 watch([version,cohort,threshold],()=>metrics.value=null);
 async function run(){const payload={version:version.value,cohort:cohort.value,cutoff:threshold.value===''?null:Number(threshold.value)};await task(async()=>{const result=await api('backtest',payload);if(payload.version===version.value&&payload.cohort===cohort.value)metrics.value=result;history.value=await api('backtests')})}
-const benchmark=computed(()=>{const a=models.value.filter(m=>m.source_run);return axes(a.map(m=>m.version_id),Object.keys(metricNames).map(k=>[metricNames[k],a.map(m=>100*m.metrics[cohort.value][k]),'bar']),'%')});
+const benchmark=computed(()=>{const a=models.value.filter(m=>m.source_run&&m.metrics[cohort.value]);return axes(a.map(m=>m.version_id),Object.keys(metricNames).map(k=>[metricNames[k],a.map(m=>100*m.metrics[cohort.value][k]),'bar']),'%')});
 const cells=computed(()=>[...new Set(life.value.cycles.map(c=>c.cell))]);
 const cycles=k=>life.value.cycles.filter(v=>v.cell===k);
 const lastCycle=computed(()=>cycles(cell.value).at(-1));
@@ -77,5 +79,5 @@ const scatter=computed(()=>({grid:{containLabel:true,left:10,right:30,top:18,bot
 const research=computed(()=>models.value.find(m=>m.version_id==='3.1-research')?.metrics);
 const paper=computed(()=>{const r=research.value.overall;return axes(Object.keys(r),['mae','rmse','h10_mae'].map(k=>[k.toUpperCase(),Object.values(r).map(a=>a[k]),'bar']),' Ah')});
 onMounted(refresh);
-return {online,events,tab,tabs,icons,sub,pct,fmt,date,error,busy,refresh,go,fleet,streams,search,risk,filteredFleet,kpis,trend,donut,levels,diagnose,vin,segment,car,frames,scenes,loadSegment,cellPlot,temps,current,cellColor,states,filteredCases,filter,find,openCount,chosen,pick,note,reviewer,verdict,choices,review,trajectory,models,version,model,threshold,groups,cohort,metrics,metricNames,history,run,benchmark,life,lifeVin,cell,cells,lastCycle,nasa,nasaRul,lifeRow,loadDaily,dailyPlot,scatter,research,paper}
+return {online,events,tab,tabs,icons,sub,pct,fmt,date,error,busy,refresh,go,fleet,streams,search,risk,filteredFleet,kpis,trend,donut,levels,diagnose,vin,segment,car,frames,scenes,loadSegment,cellPlot,temps,current,cellColor,states,filteredCases,filter,find,openCount,chosen,pick,note,reviewer,verdict,choices,review,trajectory,models,version,model,threshold,groups,availableGroups,cohort,metrics,metricNames,history,run,benchmark,life,lifeVin,cell,cells,lastCycle,nasa,nasaRul,lifeRow,loadDaily,dailyPlot,scatter,research,paper}
 }}).mount('#app');

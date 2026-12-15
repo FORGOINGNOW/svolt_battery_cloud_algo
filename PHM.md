@@ -1,4 +1,4 @@
-# CELLTRACE 3.1 · 本机运行与算法验收
+# CELLTRACE 3.2 · 本机运行与算法验收
 
 [车队总览](http://127.0.0.1:8310/) · [本机 Swagger](http://127.0.0.1:8310/docs) · [实验指标](reports/phm/research.json) · [数据库表](sql/phm.sql)
 
@@ -12,6 +12,8 @@ python server.py
 
 浏览器打开首页，按 Ctrl+C 可停止前台服务。后台运行时按端口核对进程身份后停止本项目 Python 进程即可。无需停止 MySQL80。默认账号取自 config/db_config.yaml。可设置 BATTERY_USER 和 BATTERY_PASSWORD 进程环境变量。密码不要写入配置或提交至仓库。
 
+已有 V3.1 环境执行一次 `python challenge.py` 并重启服务即可启用 [V3.2 回放](CHALLENGE.md)。
+
 ## 新环境复现
 
 需要 Python 3.12、MySQL 8.0、现代浏览器。完整依赖见 requirements.txt 和 requirements-phm.txt。建议使用已有的兼容环境。数据库初次建立时按以下顺序运行。已有原七张表且完成 V1.3.1 验证的环境可以跳过前两条。
@@ -23,6 +25,7 @@ python prepare_data.py
 python research.py
 python frontend/assets.py
 python setup_phm.py
+python challenge.py
 python server.py
 ```
 

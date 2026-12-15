@@ -12,11 +12,13 @@ from pydantic import BaseModel, Field
 from src.db import ROOT, connect
 from src.phm.life import reference_rul
 from src.phm.stream import Batch, ingest, score, Vin
-from src.validation.evaluation import predict, evaluate
+from src.validation.evaluation import predict
+from src.validation.benchmark import summarize
+from src.validation.deficit import risk
 from src.validation.simulation import KINDS
 
 app = FastAPI(
-    title="电池健康与预警工作台", version="3.1.0", docs_url=None, redoc_url=None
+    title="电池健康与预警工作台", version="3.2.0", docs_url=None, redoc_url=None
 )
 app.add_middleware(
     TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
@@ -251,8 +253,10 @@ def versions(c=Depends(db)):
 
 
 class Replay(BaseModel):
-    version: Literal["1.3", "1.3.1", "1.3.1-static"]
-    cohort: Literal["validation", "test", "challenge", "legacy"]
+    version: Literal["1.3", "1.3.1", "1.3.1-static", "3.2"]
+    cohort: Literal[
+        "validation", "test", "challenge", "legacy", "verification", "blind"
+    ]
     cutoff: float | None = Field(default=None, gt=0, lt=1)
 
 
@@ -273,15 +277,15 @@ def backtest(r: Replay, c=Depends(db)):
     if not fleet:
         raise HTTPException(404, "无回测数据")
     x = np.array([json.loads(a["features_json"])["x"] for a in data]).reshape(
-        len(fleet), -1, 24, 8
+        len(fleet), -1, 24, 10 if r.version == "3.2" else 8
     )
     meta = dict(
         kind=np.array([KINDS.index(a["scenario"]) for a in fleet]),
         cell=np.array([(a["truth_cell"] or 0) - 1 for a in fleet]),
         onset=np.array([(a["onset_day"] or 1) - 1 for a in fleet]),
     )
-    scores = predict(params, x)[0]
-    metrics, day, cell, status = evaluate(meta, scores, threshold, True)
+    scores = risk(x) if r.version == "3.2" else predict(params, x)[0]
+    metrics, day, cell, status = summarize(meta, scores, threshold)
     metrics["failures"] = [
         dict(
             vin=a["vin"],
@@ -301,7 +305,7 @@ def backtest(r: Replay, c=Depends(db)):
          WHERE a.source_key LIKE %s AND a.state IN ('CONFIRMED','MISSED','FALSE_ALARM','CLOSED')
          AND r.verdict IN ('CONFIRMED','MISSED','FALSE_ALARM')
          ORDER BY r.revision""",
-        (model["source_run"] + "/" + r.cohort + "/%",),
+        (params.get("case_run", model["source_run"]) + "/" + r.cohort + "/%",),
     )
     latest = {a["vin"]: a for a in decisions}
     feedback = []
@@ -350,6 +354,11 @@ def detect(mode: Literal["isc", "self-discharge"], batch: Batch):
         seq[0]["balance"] = flags
     level, cell, evidence = score(seq, "DRIVING" if drive else "REST")
     return dict(level=level, cell=cell if level else 0, evidence=evidence)
+
+
+@app.get("/challenge", include_in_schema=False)
+def challenge_report():
+    return FileResponse(ROOT / "reports/challenge/index.html")
 
 
 @app.get("/docs", include_in_schema=False)

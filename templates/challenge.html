@@ -1,0 +1,39 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>高干扰挑战集 · CELLTRACE 3.2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f8;color:#163448;font:15px/1.65 system-ui,sans-serif}main{max-width:1100px;padding:4vw 16px;margin:auto}header,section{padding:clamp(16px,3vw,32px);border-radius:16px;margin-bottom:18px;background:white}header{background:#10354a;color:white}small{color:#88e9cd;letter-spacing:2px}h1,h2,p{margin:0 0 12px}h1{font-size:clamp(24px,4vw,38px)}h2{font-size:19px}p{color:#496475}header p{color:#d8e9f0}select{background:white;padding:9px;border:1px solid #a8bfc8;border-radius:7px;color:#163448;font:inherit}#stats{display:flex;flex-wrap:wrap;gap:18px;margin-top:20px}#stats div{flex:1;min-width:135px}strong{font-size:29px;display:block;color:#88e9cd}span{font-size:13px}.wrap{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:10px;border-bottom:1px solid #e3ebed}th{background:#eff5f7;font-weight:500}td:first-child,th:first-child{text-align:left}b{color:#02755f}summary{cursor:pointer;font-weight:600}details{margin-top:14px}meter{width:90px;margin-right:8px;accent-color:#02755f}
+</style>
+<main>
+<header><small>CELLTRACE　/　V3.2　 ·　 仿真验收</small><h1>高干扰条件下的故障检出</h1>
+<p>车辆级首报 · 检出率 ≥ 95%　误报率 ≤ 2%　冻结阈值 <span id="cut"></span></p>
+<select id="split" aria-label="评估车组"></select><div id="stats"></div></header>
+<section><h2>同一批车的版本对比</h2><p id="interval"></p><div class="wrap"><table><thead><tr><th>场景</th><th>车辆数</th><th>1.3.1 检出</th><th>3.2 检出</th><th>3.2 正确定位</th></tr></thead><tbody id="kinds"></tbody></table></div>
+<p id="controls"></p><details><summary>查看留出测试的 10 组结果</summary><div class="wrap"><table><thead><tr><th>随机种子</th><th>旧版检出</th><th>新版检出</th><th>旧版误报</th><th>新版误报</th></tr></thead><tbody id="seeds"></tbody></table></div></details></section>
+<section><h2>原挑战集 · 逐车复盘</h2><p>分数列为各日全车最高分。报警车显示首次越线的电芯，对照车未报警时展示最高分候选。缺口按该电芯的五日顺序排列。</p>
+<select id="filter" aria-label="复盘范围"><option value="changed">判定改变</option><option value="ISC_MILD">微内短路</option><option value="SELF_DISCHARGE">自放电</option><option value="all">全部车辆</option></select>
+<div class="wrap"><table><thead><tr><th>车号</th><th>场景</th><th>1.3.1 → 3.2</th><th>首报</th><th>候选 / 真值</th><th>逐日分数</th><th>电量缺口 ‰</th></tr></thead><tbody id="cases"></tbody></table></div></section>
+<section><h2>怎样解读结果</h2><p>首次越线发生在故障注入日或之后才算检出。误报率以全部对照车为分母。延迟从注入日算到首次报警日，仅统计检出车辆。</p>
+<p>前两天积累基线，第 3 天起利用同一电芯的跨日缺口变化与静置证据评分。所有新增车辆来自同一仿真器，区间仅反映抽样不确定性。实车检出率和即时预警能力仍需另行验证。</p></section>
+</main><script type="application/json" id="data">__DATA__</script>
+<script>
+const el=id=>document.getElementById(id), data=JSON.parse(el('data').textContent);
+const names={ISC_MILD:'微内短路',ISC_SEVERE:'严重内短路',SELF_DISCHARGE:'自放电',NORMAL:'正常',BALANCE:'均衡',DRIFT:'漂移',AGING:'老化',COLD:'低温'};
+const pct=n=>(100*n).toFixed(2)+'%', row=a=>'<tr>'+a.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+el('cut').textContent=data.models['3.2'].threshold.toFixed(6);
+for(const [key,text] of Object.entries({challenge:'原高干扰挑战集',blind:'高干扰留出测试',verification:'独立验证',test:'常规测试',validation:'旧版调参验证',legacy:'历史仿真回放'})){
+ if(data.metrics[key])el('split').add(new Option(text+' · '+data.sizes[key]+' 辆',key))
+}
+function render(){
+ const pair=data.metrics[el('split').value],a=pair['1.3.1'],b=pair['3.2'];
+ el('stats').innerHTML=[['检出率',pct(b.recall),pct(a.recall)],['误报率',pct(b.fpr),pct(a.fpr)],['定位正确',b.located+'/'+b.positives,a.located+'/'+a.positives],['首报延迟 P90',b.p90_days+' 天',a.p90_days+' 天']].map(([k,n,o])=>'<div>'+k+'<strong>'+n+'</strong><span>旧版 '+o+'</span></div>').join('');
+ el('interval').textContent='95% Wilson 区间　检出率 '+b.recall_ci.map(pct).join(' – ')+'　误报率 '+b.fpr_ci.map(pct).join(' – ');
+ el('kinds').innerHTML=['ISC_MILD','SELF_DISCHARGE','ISC_SEVERE'].filter(k=>b.by_kind[k]).map(k=>{const m=b.by_kind[k];return row([names[k],m.n,a.by_kind[k].hits,'<b>'+m.hits+'</b>',m.located])}).join('');
+ el('controls').textContent='对照车 '+(b.vehicles-b.positives)+' 辆　误报 '+a.false_alarms+' → '+b.false_alarms+' 辆';
+}
+el('seeds').innerHTML=Object.entries(data.by_seed).map(([k,m])=>{const a=m['1.3.1'],b=m['3.2'];return row([k,a.detected,b.detected+'/'+b.positives,a.false_alarms,b.false_alarms+'/'+(b.vehicles-b.positives)])}).join('');
+function cases(){
+ const f=el('filter').value, trail=a=>a.map(x=>x.toFixed(2)).join(' · ');
+ el('cases').innerHTML=data.cases.filter(c=>f==='all'||f===c.kind||(f==='changed'&&c.previous!==c.status)).map(c=>row([c.vin.slice(-4),names[c.kind],c.previous+' → <b>'+c.status+'</b>',c.alarm?'D'+c.day:'—',c.candidate+' / '+(c.truth??'—'),trail(c.trajectory),trail(c.deficit)])).join('');
+}
+el('filter').onchange=cases;el('split').onchange=render;render();cases()
+</script></html>

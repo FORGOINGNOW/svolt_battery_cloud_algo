@@ -6,7 +6,7 @@
 <aside><div class="brand"><svg width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#49dfbc"/><path d="M5 21h8l5-11 5 20 4-9h8" stroke="#0b2535" stroke-width="3.5" fill="none" stroke-linejoin="round"/></svg><div>CELLTRACE<small>动力电池云端分析</small></div></div>
 <div class="caption">工作空间</div>
 <nav><button v-for="(name,k) in tabs" @click="go(k)" :class="{active:tab===k}"><svg viewBox="0 0 24 24"><path :d="icons[k]"/></svg>{{name}}<sup v-if="k===2">{{openCount}}</sup></button></nav>
-<div class="asidefoot"><span class="dot"></span> 本地工作台　v3.1<small>MySQL 8　/　127.0.0.1</small></div></aside>
+<div class="asidefoot"><span class="dot"></span> 本地工作台　v3.2<small>MySQL 8　/　127.0.0.1</small></div></aside>
 <main><header><span>电池管理　 /　 <b>{{tabs[tab]}}</b></span><div><a href="/docs" target="_blank">API 文档 ↗</a><button @click="refresh">{{busy?'读取中…':'↻　刷新'}}</button></div></header>
 <section><div class="page"><div><h1>{{tabs[tab]}}</h1><p>{{sub[tab]}}</p></div><span class="pill" :class="{red:error}"><span class="dot"></span>{{error?'连接异常':busy?'正在更新':tab===5?'NASA · 实验数据':tab===4?'实测与仿真分列':'合成车队 · 本地数据'}}</span></div>
 <div v-if="error" role="alert" class="error">{{error}}</div>
@@ -40,10 +40,12 @@
 </article></div></template>
 <template v-if="tab===3"><article><h2>历史窗口回放</h2>
 <form @submit.prevent="run"><select v-model="version" @change="threshold=''" aria-label="版本"><option v-for="m in models.filter(m=>m.source_run)" :value="m.version_id">{{m.version_id}}</option></select>
-<select v-model="cohort" aria-label="车组"><option v-for="(name,key) in groups" :value="key">{{name}}</option></select>
+<select v-model="cohort" aria-label="车组"><option v-for="(name,key) in availableGroups" :value="key">{{name}}</option></select>
 <input v-model="threshold" type="number" step="any" min="0.00000001" max="0.999999999999" :placeholder="'阈值 '+model?.params.threshold" aria-label="阈值"><button class="primary" :disabled="busy">运行回测</button></form>
+<p v-if="version==='3.2'">跨日回放从第 3 天起报警，历史复核记录保留原判。<a href="/challenge" target="_blank" rel="noopener">查看高干扰验收报告 ↗</a></p>
 <p>留空采用冻结阈值。手动调整仅用于探索，结果单独记录，不更新模型。</p>
 <div class="kpis" v-if="metrics"><div v-for="k in ['recall','fpr','precision','localization']"><label>{{metricNames[k]}}</label><strong>{{pct(metrics[k])}}</strong></div></div>
+<p v-if="metrics">微内短路 {{metrics.by_kind.ISC_MILD?.hits}} / {{metrics.by_kind.ISC_MILD?.n}}　自放电 {{metrics.by_kind.SELF_DISCHARGE?.hits}} / {{metrics.by_kind.SELF_DISCHARGE?.n}}　首报延迟 P90 {{metrics.p90_days ?? '—'}} 天</p>
 <p v-if="metrics">本组已复核 {{metrics.reviewed.length}} 辆，其中与复核结论一致 {{metrics.reviewed.filter(x=>x.agrees).length}} 辆。独立统计，不覆盖仿真标签。</p>
 <div v-if="metrics?.failures?.length" class="scroll"><p v-for="r in metrics.failures">{{r.vin}} · {{r.status}} · 第 {{r.day}} 天 · 候选 #{{r.candidate}}</p></div></article>
 <article><h2>冻结版本对比 · {{groups[cohort]}}</h2><plot :opt="benchmark"></plot></article>

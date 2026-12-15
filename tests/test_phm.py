@@ -175,6 +175,20 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(metrics["detected"], 21)
         self.assertEqual(metrics["false_alarms"], 1)
 
+        upgraded = backtest(Replay(version="3.2", cohort="challenge"), self.c)
+        self.assertTrue(
+            any(a["id"] == case["id"] and a["agrees"] for a in upgraded["reviewed"])
+        )
+        self.assertEqual(upgraded["located"], 30)
+        self.assertEqual(upgraded["false_alarms"], 0)
+
+    def test_holdout(self):
+        m = backtest(Replay(version="3.2", cohort="blind"), self.c)
+        self.assertEqual(
+            (m["vehicles"], m["detected"], m["false_alarms"]), (1500, 300, 0)
+        )
+        self.assertTrue(m["pass"])
+
     def test_model_replay(self):
         for name in ["1.3", "1.3.1", "1.3.1-static"]:
             m = backtest(Replay(version=name, cohort="test"), self.c)

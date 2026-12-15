@@ -1,4 +1,4 @@
-"""Local browser smoke test. Creates one normal backtest record, never submits reviews."""
+"""Local browser smoke test. Creates two normal backtest record, never submits reviews."""
 
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -31,6 +31,9 @@ if __name__ == "__main__":
         assert page.locator(".case").count() >= 1
         page.locator("nav button").nth(3).click()
         page.get_by_text("运行回测", exact=True).click()
+        page.locator(".kpis strong").first.get_by_text("100.0%", exact=True).wait_for()
+        page.get_by_label("版本").select_option("1.3.1")
+        page.get_by_text("运行回测", exact=True).click()
         page.get_by_text("70.0%", exact=True).wait_for()
         page.locator("nav button").nth(4).click()
         page.get_by_label("NASA 电芯").select_option("B0018")
@@ -46,6 +49,9 @@ if __name__ == "__main__":
             page.locator("nav button").nth(k).click()
             page.wait_for_timeout(400)
             assert page.evaluate("document.body.scrollWidth") == 390
+        page.goto("http://127.0.0.1:8310/challenge")
+        assert page.locator("#cases tr").count() == 10
+        assert page.evaluate("document.body.scrollWidth") == 390
         page.goto("http://127.0.0.1:8310/docs")
         page.locator(".opblock").first.wait_for()
         print("Swagger operations", page.locator(".opblock").count())
